@@ -1,8 +1,10 @@
 import logging
 import math
 import re
+import sys
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Optional
 
 from open_webui.config import DEFAULT_RETRIEVAL_PROMPT_TEMPLATE
@@ -117,6 +119,11 @@ async def prompt_template(template: str, user: Optional[Any] = None) -> str:
     return template
 
 
+def _slice_length(value: str) -> int:
+    # The patterns accept arbitrarily many digits. Cap the length before int() hits its string digit limit.
+    return int(min(Decimal(value), sys.maxsize))
+
+
 def replace_prompt_variable(template: str, prompt: str) -> str:
     def replacement_function(match):
         full_match = match.group(0).lower()  # Normalize to lowercase for consistent handling
@@ -129,9 +136,13 @@ def replace_prompt_variable(template: str, prompt: str) -> str:
         elif start_length is not None:
             return prompt[: int(start_length)]
         elif end_length is not None:
-            return prompt[-int(end_length) :]
+            return truncate_content(prompt, _slice_length(end_length), 'end')
         elif middle_length is not None:
-            middle_length = int(middle_length)
+            middle_length = _slice_length(middle_length)
+            if middle_length <= 0:
+                return ''
+            if middle_length == 1:
+                return prompt[:1]
             if len(prompt) <= middle_length:
                 return prompt
             start = prompt[: math.ceil(middle_length / 2)]
@@ -231,10 +242,15 @@ def replace_messages_variable(
             selected = messages[: int(start_length)]
             content_filter = start_filter
         elif end_length is not None:
-            selected = messages[-int(end_length) :]
+            end_length = _slice_length(end_length)
+            if end_length <= 0:
+                return ''
+            selected = messages[-end_length:]
             content_filter = end_filter
         elif middle_length is not None:
-            mid = int(middle_length)
+            mid = _slice_length(middle_length)
+            if mid <= 0:
+                return ''
             if len(messages) <= mid:
                 selected = messages
             else:
@@ -423,9 +439,13 @@ def moa_response_generation_template(template: str, prompt: str, responses: list
         elif start_length is not None:
             return prompt[: int(start_length)]
         elif end_length is not None:
-            return prompt[-int(end_length) :]
+            return truncate_content(prompt, _slice_length(end_length), 'end')
         elif middle_length is not None:
-            middle_length = int(middle_length)
+            middle_length = _slice_length(middle_length)
+            if middle_length <= 0:
+                return ''
+            if middle_length == 1:
+                return prompt[:1]
             if len(prompt) <= middle_length:
                 return prompt
             start = prompt[: math.ceil(middle_length / 2)]
